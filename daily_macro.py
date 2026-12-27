@@ -18,7 +18,15 @@ try:
 except ImportError:
     pass
 import urllib.parse
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))
+
+
+def now_kst():
+    """GitHub Actions는 UTC로 돌아서 now()를 그대로 쓰면 화면 시각·D-day가 9시간 어긋난다."""
+    return datetime.now(KST)
+
 
 # ── SEC 폼 종류 한글 설명 (모르는 코드만 봐도 뭔지 알게) ──
 FORM_DESC = {
@@ -107,7 +115,7 @@ EVENT_INFO = {
     "금통위": {
         "정의": "한국은행 금융통화위원회 통화정책방향 결정회의. 한국 기준금리를 정한다.",
         "해석": "한국 금리·환율·부동산에 직접 영향. 미국(FOMC)과의 금리차가 원달러 환율과 외국인 수급을 좌우한다.",
-        "예시": "현재 한국 기준금리 2.50%. 결정 후 총재 기자회견에서 향후 방향 힌트를 준다.",
+        "예시": "1년에 8번 열린다. 결정 후 총재 기자회견에서 향후 방향 힌트를 준다.",
     },
     "실적": {
         "정의": "기업의 분기 실적 발표. 반도체 대장주 실적은 섹터 전체의 이벤트.",
@@ -464,7 +472,7 @@ METRIC_INFO = {
         "예시": "0 아래로 내려가면 역전. 과거 역전 후 6~18개월 내 침체가 온 사례가 많았다.",
     },
     "기준금리(상단)": {
-        "정의": "미국 연방준비제도(연준)가 정하는 정책금리(연방기금금리). 모든 시장금리의 출발점. 여기 표시값은 월평균 유효금리라 실제 정책 밴드와 약간 다를 수 있다.",
+        "정의": "미국 연방준비제도(연준)가 정하는 정책금리(연방기금금리). 모든 시장금리의 출발점. 여기 표시값은 목표 범위의 상단이다(범위 폭은 0.25%p).",
         "해석": "올리면 돈줄을 죄어 물가를 잡지만 증시엔 부담, 내리면 유동성 공급으로 위험자산에 우호적. 인하 기대가 커지면 증시가 먼저 반응한다.",
         "예시": "연준은 물가 2%를 목표로 금리를 조절. '언제 내리나'가 시장 최대 관심사인 경우가 많다.",
     },
@@ -474,9 +482,9 @@ METRIC_INFO = {
         "예시": "3% 아래=안정, 5% 넘으면 경계, 급등 시 위기(2020·2008 때 폭등).",
     },
     "달러인덱스": {
-        "정의": "유로·엔 등 주요 6개 통화 대비 달러의 상대 가치를 지수화한 것. 달러가 세면 올라간다.",
+        "정의": "미국의 주요 교역 상대국 통화 전체에 대한 달러 가치를 교역 비중으로 가중한 연준 지수(광의 달러지수). 뉴스에 나오는 DXY(6개 통화)와는 다른 지수라 숫자도 다르다. 달러가 세면 올라간다.",
         "해석": "강달러는 한국·신흥국 증시에서 외국인 자금을 빠져나가게 하는 압력(원화 약세 동반). 약달러는 반대로 외국인 유입에 우호적.",
-        "예시": "100이 기준선. 강달러 국면엔 원달러 환율 상승 → 한국 수급 부담.",
+        "예시": "2006년 1월이 100. 강달러 국면엔 원달러 환율 상승 → 한국 수급 부담.",
     },
     "CPI(전체)": {
         "정의": "소비자물가지수. 가정이 사는 물건·서비스 가격을 묶어 만든 인플레이션 대표 지표. 여기 값은 지수 원값이라 절대 크기보다 '전년 대비 상승률'이 중요하다.",
@@ -869,10 +877,12 @@ def anomaly_flags(all_data):
 
 
 # ── 이벤트 캘린더: 다가오는 예정 이벤트 (D-day 정렬) ────────
-# FOMC 2026 금리결정 발표일 (2일 회의의 2일째). ⚠️ 연말에 다음해 일정으로 갱신할 것
-FOMC_2026 = [
-    "2026-01-28", "2026-03-18", "2026-04-29", "2026-06-17",
-    "2026-07-29", "2026-09-16", "2026-10-28", "2026-12-09",
+# 확정 일정표 — 아래 날짜는 전부 현지 발표일. 소진 45일 전부터 화면 상단에 갱신 경고가 뜬다.
+# 2027 FOMC: 연준 2026-11-12 개정 일정. 10/26~27 회의는 정책 결정이 없어 제외
+#   https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm
+FOMC_DATES = [
+    "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09",
+    "2027-07-28", "2027-09-15", "2027-11-17", "2028-01-26",
 ]
 # FRED 릴리스 ID → 지표명 (다음 발표 예정일 조회용)
 FRED_RELEASES = {
@@ -882,37 +892,79 @@ FRED_RELEASES = {
 }
 
 
-# 한국 금통위 통화정책방향 결정회의 2026 (한은 확정). ⚠️ 연말에 갱신
-BOK_2026 = [
-    "2026-01-15", "2026-02-26", "2026-04-10", "2026-05-28",
-    "2026-07-16", "2026-08-27", "2026-10-22", "2026-11-26",
+# FRED가 다음 발표일을 안 줄 때 쓰는 공식 일정
+#   CPI·고용: https://www.bls.gov/schedule/2027/home.htm
+#   PCE: https://www.bea.gov/news/schedule/next-year
+US_RELEASE_DATES = {
+    10: ["2027-01-13", "2027-02-11", "2027-03-10", "2027-04-13", "2027-05-12", "2027-06-10",
+         "2027-07-14", "2027-08-11", "2027-09-14", "2027-10-14", "2027-11-10", "2027-12-10"],
+    50: ["2027-01-08", "2027-02-05", "2027-03-05", "2027-04-02", "2027-05-07", "2027-06-04",
+         "2027-07-02", "2027-08-06", "2027-09-03", "2027-10-08", "2027-11-05", "2027-12-03"],
+    54: ["2027-01-28", "2027-02-25", "2027-03-31", "2027-04-29", "2027-05-27", "2027-06-25",
+         "2027-07-29", "2027-08-25", "2027-09-30", "2027-10-28", "2027-11-24", "2027-12-22"],
+}
+
+# 한국 금통위 통화정책방향 결정회의 2027 (한은 2026-10-29 발표, 서울경제 보도 기준)
+#   https://www.sedaily.com/article/20107758
+BOK_DATES = [
+    "2027-01-14", "2027-02-25", "2027-04-09", "2027-05-27",
+    "2027-07-15", "2027-08-26", "2027-10-15", "2027-11-25",
 ]
+
+
+def calendar_warnings(today, days=45):
+    """하드코딩 일정표가 곧 바닥나면 경고. 일정이 조용히 사라지는 일을 막는다."""
+    tables = {"FOMC": FOMC_DATES, "금통위": BOK_DATES,
+              **{FRED_RELEASES[k]: v for k, v in US_RELEASE_DATES.items()}}
+    limit = (today + timedelta(days=days)).strftime("%Y-%m-%d")
+    return [f"🗓️ {name} 일정표가 {max(d)}에 끝남 — daily_macro.py에 다음 일정 추가 필요"
+            for name, d in tables.items() if max(d) < limit]
+
+
 # 한국 반도체 잠정실적 발표 (대략 — 삼성·하이닉스는 분기 다음달 초순, 정확일은 직전 공지)
 # ⚠️ 확정일 아님. "예상"으로 표시. 실제는 DART 잠정실적 공시로 확인
 KR_EARNINGS_APPROX = [
-    ("2026-10-08", "삼성전자 3Q 잠정실적(예상)"),
-    ("2026-10-24", "SK하이닉스 3Q 실적(예상)"),
+    ("2027-01-08", "삼성전자 4Q 잠정실적(예상)"),
 ]
+
+
+def _next_fred_release(rid, today):
+    """FRED 릴리스 캘린더에서 오늘 이후 첫 발표일. 없거나 실패하면 None."""
+    key = os.environ.get("FRED_API_KEY")
+    if not key:
+        return None
+    try:
+        q = urllib.parse.urlencode({
+            "release_id": rid, "api_key": key, "file_type": "json",
+            "include_release_dates_with_no_data": "true", "sort_order": "asc",
+            "realtime_start": today.isoformat(), "realtime_end": "9999-12-31",
+        })
+        data = _get_json(f"https://api.stlouisfed.org/fred/release/dates?{q}")
+        dates = [r["date"] for r in data.get("release_dates", []) if r["date"] >= today.isoformat()]
+        return min(dates) if dates else None
+    except Exception as e:
+        print(f"[경고] FRED 발표일정 {rid} 조회 실패: {type(e).__name__}")
+        return None
 
 
 def fetch_events():
     """다가오는 예정 이벤트 수집 → D-day 계산 → 오름차순 정렬. 날짜는 공식소스만(추측 금지)."""
-    today = datetime.now().date()
+    today = now_kst().date()
     events = []
 
     # 1) FOMC (하드코딩 확정 일정)
-    for d in FOMC_2026:
+    for d in FOMC_DATES:
         dt = datetime.strptime(d, "%Y-%m-%d").date()
         if dt >= today:
             events.append({"date": d, "title": "FOMC 금리결정", "cat": "FOMC",
                            "note": "오후 2시(ET) 발표"})
 
     # 1-2) 한국 금통위 (하드코딩 확정)
-    for d in BOK_2026:
+    for d in BOK_DATES:
         dt = datetime.strptime(d, "%Y-%m-%d").date()
         if dt >= today:
             events.append({"date": d, "title": "한국 금통위(기준금리)", "cat": "금통위",
-                           "note": "현재 2.50%"})
+                           "note": ""})
 
     # 1-3) 한국 실적 (대략 — 예상)
     for d, title in KR_EARNINGS_APPROX:
@@ -920,23 +972,13 @@ def fetch_events():
         if dt >= today:
             events.append({"date": d, "title": title, "cat": "실적KR", "note": "확정 아님"})
 
-    # 2) 미국 경제지표 (FRED 릴리스 캘린더 — 다음 예정일 1건)
-    key = os.environ.get("FRED_API_KEY")
-    if key:
-        for rid, name in FRED_RELEASES.items():
-            try:
-                q = urllib.parse.urlencode({
-                    "release_id": rid, "api_key": key, "file_type": "json",
-                    "include_release_dates_with_no_data": "true", "sort_order": "asc",
-                })
-                data = _get_json(f"https://api.stlouisfed.org/fred/release/dates?{q}")
-                for r in data.get("release_dates", []):
-                    dt = datetime.strptime(r["date"], "%Y-%m-%d").date()
-                    if dt >= today:
-                        events.append({"date": r["date"], "title": name, "cat": "지표", "note": ""})
-                        break
-            except Exception:
-                pass
+    # 2) 미국 경제지표 — FRED 캘린더 우선, 비면 공식 일정표
+    for rid, name in FRED_RELEASES.items():
+        nxt = _next_fred_release(rid, today)
+        if nxt is None:
+            nxt = next((d for d in US_RELEASE_DATES[rid] if d >= today.isoformat()), None)
+        if nxt:
+            events.append({"date": nxt, "title": name, "cat": "지표", "note": ""})
 
     # 3) 미국 반도체 실적 (Tier1 — 되는 종목만, 없으면 스킵)
     try:
@@ -971,6 +1013,7 @@ def fetch_events():
     for e in events:
         dt = datetime.strptime(e["date"], "%Y-%m-%d").date()
         e["dday"] = (dt - today).days
+    events = [e for e in events if e["dday"] <= 100]  # 먼 일정은 화면만 채우므로 제외
     events.sort(key=lambda e: e["dday"])
     return events
 
@@ -993,7 +1036,7 @@ def collect_all(us_tickers=None):
                 imminent.append(tk)
     edgar_tickers = us_tickers if us_tickers else (semi + imminent)
     result = {
-        "생성시각": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "생성시각": now_kst().strftime("%Y-%m-%d %H:%M"),
         "indices": safe(fetch_indices, INDEX_TICKERS),
         "us_semi": safe(fetch_indices, US_SEMI_TICKERS),
         "korea": safe(fetch_indices, KR_TICKERS),
@@ -1003,7 +1046,7 @@ def collect_all(us_tickers=None):
         "dart": safe(fetch_dart),
     }
     result["rs"] = compute_rs(result)
-    result["flags"] = anomaly_flags(result)
+    result["flags"] = anomaly_flags(result) + calendar_warnings(now_kst().date())
     result["events"] = events
     try:
         save_history(result)
@@ -1031,7 +1074,7 @@ def _pct_arrow(pct):
 
 
 def to_report(data):
-    lines = [f"📊 매크로 데일리 · {data['생성시각']}", ""]
+    lines = [f"📊 매크로 데일리 · {data['생성시각']} (한국시간)", ""]
     # 이상 플래그 배너 (맨 위)
     flags = data.get("flags", [])
     if flags:
@@ -1429,7 +1472,7 @@ def to_html(data):
   td {{ padding: 6px 4px; border-bottom: 0.5px solid #e1e0d9; }}
 </style></head>
 <body>
-  <h1>📊 매크로 데일리 · {data['생성시각']}</h1>
+  <h1>📊 매크로 데일리 · {data['생성시각']} (한국시간)</h1>
   {flags_html}
   {ev_html}
   {idx_html}
